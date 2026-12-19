@@ -16,8 +16,13 @@ import org.json.JSONObject
 /**
  * The stage-2 bridge: one port on the tablet serving BOTH the control page (static HTML from
  * assets) and the WebSocket the panel talks over. Any browser on the same Wi-Fi opens
- * http://&lt;tablet-ip&gt;:[port] and gets the remote for the virtual car — no install, no
- * hosting.
+ * the URL from the app's QR code — http://&lt;tablet-ip&gt;:[port]/?k=&lt;token&gt; — and gets the
+ * remote for the virtual car: no install, no hosting.
+ *
+ * The token is the only thing standing between the Wi-Fi and the car: it is random, new for
+ * every app process and known only to whoever saw the screen (QR code / settings row). A page
+ * request without it gets 403; a WebSocket without it is closed before it receives anything.
+ * The page hands the query it was opened with to its own WebSocket, so the user never types it.
  *
  * The protocol is JSON over the socket, field names are FidMap names (one dictionary for the
  * whole emulator):
@@ -146,9 +151,20 @@ class EmulatorBridge(
      */
     private inner class PanelServer(port: Int) : NanoWSD(port) {
 
-        override fun serveHttp(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response = when (session.uri) {
-            "/", "/index.html" -> serveAsset("emulator/index.html", "text/html; charset=utf-8")
-            else -> NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.NOT_FOUND, "text/plain", "not found")
+        override fun serveHttp(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response {
+            val uri = session.uri
+            if (!EmulatorToken.isAuthorized(uri, token)) {
+                Log.w(TAG, "page refused: no valid token")
+                return NanoHTTPD.newFixedLengthResponse(
+                    NanoHTTPD.Response.Status.FORBIDDEN,
+                    "text/plain; charset=utf-8",
+                    "нет доступа: открой панель по QR-коду из настроек BYDMate",
+                )
+            }
+            return when (EmulatorToken.path(uri)) {
+                "/", "/index.html" -> serveAsset("emulator/index.html", "text/html; charset=utf-8")
+                else -> NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.NOT_FOUND, "text/plain", "not found")
+            }
         }
 
         override fun openWebSocket(handshake: NanoHTTPD.IHTTPSession): WebSocket = PanelSocket(handshake)
@@ -159,10 +175,21 @@ class EmulatorBridge(
         }
     }
 
-    /** One connected panel. */
+    /**
+     * One connected panel. The handshake is accepted before this object exists (NanoWSD sends
+     * 101 in the WebSocket constructor), so a tokenless socket is closed from [onOpen] and
+     * [authorized] keeps it from ever reaching the model.
+     */
     private inner class PanelSocket(handshake: NanoHTTPD.IHTTPSession) : WebSocket(handshake) {
 
+        private val authorized = EmulatorToken.isAuthorized(handshake.uri, token)
+
         override fun onOpen() {
+            if (!authorized) {
+                Log.w(TAG, "panel socket refused: no valid token")
+                runCatching { close(CloseCode.PolicyViolation, "bad token", false) }
+                return
+            }
             clients.add(this)
             runCatching {
                 send(
@@ -176,6 +203,7 @@ class EmulatorBridge(
         }
 
         override fun onMessage(message: NanoWSD.WebSocketFrame) {
+            if (!authorized) return
             val json = runCatching { JSONObject(message.textPayload) }.getOrElse {
                 send(JSONObject().put("type", "error").put("message", "bad json").toString())
                 return
@@ -269,12 +297,15 @@ class EmulatorBridge(
         /** Uncommon port, fixed — the QR code and the settings row both name it. */
         const val DEFAULT_PORT = 8765
 
+        /** The panel's secret: random per app process, so a URL that leaked dies with the app. */
+        private val token: String by lazy { EmulatorToken.generate() }
+
         private const val NANO_START_TIMEOUT = 5_000
         private const val PUMP_TICK_MS = 500L
         private val KEEPALIVE_PAYLOAD = ByteArray(0)
 
-        /** http://&lt;lan-ip&gt;:[port] — what the QR code and the settings row print. Null offline. */
-        fun panelUrl(): String? = localIpv4()?.let { "http://$it:$DEFAULT_PORT" }
+        /** http://&lt;lan-ip&gt;:[port]/?k=&lt;token&gt; — what the QR code and the settings row print. Null offline. */
+        fun panelUrl(): String? = localIpv4()?.let { "http://$it:$DEFAULT_PORT${EmulatorToken.query(token)}" }
 
         /** First non-loopback IPv4 of this device — the address the panel URL points at. */
         fun localIpv4(): String? = runCatching {

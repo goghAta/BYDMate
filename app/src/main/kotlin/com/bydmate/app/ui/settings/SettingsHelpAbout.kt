@@ -231,7 +231,7 @@ internal fun HelpAboutSection(
     }
 
     DiagnosticResetsCard(viewModel = viewModel)
-    EmulatorCard()
+    EmulatorSection()
 }
 
 @Composable

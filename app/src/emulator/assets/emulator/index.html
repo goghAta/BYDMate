@@ -340,7 +340,8 @@
 
 <script>
 'use strict';
-const wsUrl = 'ws://' + location.host + '/ws';
+// Токен доступа мост берёт из того же запроса, с которым открыта страница (адрес из QR-кода).
+const wsUrl = 'ws://' + location.host + '/ws' + location.search;
 /** Разработка панели: локальный сервер (SEED-данные, правки живут только на странице).
  *  Панель с планшета работает только по мосту — без связи записи блокируются. */
 const DEV = location.hostname === '127.0.0.1' || location.hostname === 'localhost';

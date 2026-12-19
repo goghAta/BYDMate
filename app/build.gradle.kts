@@ -62,11 +62,21 @@ android {
         }
     }
 
+    // The in-process car emulator is a product flavor, not a build type: the `plain` builds (the
+    // car, and plain development) never compile its code, panel page, strings or NanoHTTPD.
+    // The tablet build is `emulatorDebug`; `emulatorRelease` is switched off below.
+    flavorDimensions += "emulator"
+    productFlavors {
+        create("plain") { dimension = "emulator" }
+        create("emulator") { dimension = "emulator" }
+    }
+
     applicationVariants.all {
         val variant = this
         variant.outputs.all {
             val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
-            output.outputFileName = "BYDMate-v${variant.versionName}.apk"
+            val suffix = if (variant.flavorName == "emulator") "-emulator" else ""
+            output.outputFileName = "BYDMate-v${variant.versionName}$suffix.apk"
         }
     }
 
@@ -148,6 +158,10 @@ android {
 }
 
 androidComponents {
+    // Three variants stay: plainDebug, plainRelease (the car) and emulatorDebug (the tablet).
+    beforeVariants(selector().withFlavor("emulator" to "emulator").withBuildType("release")) {
+        it.enable = false
+    }
     onVariants { variant ->
         val variantSlug = variant.name.replaceFirstChar { it.uppercase() }
         val taskProvider = tasks.register<GenerateInAppDocsTask>("generate${variantSlug}InAppDocs") {
@@ -279,9 +293,9 @@ dependencies {
     // Pure-Java QR code encoder for phone key-entry and setup links
     implementation("io.nayuki:qrcodegen:1.8.0")
 
-    // Emulator panel server (stage 2): static page + WebSocket on one port. Tiny, pure Java,
-    // Android-safe; pulled in only by com.bydmate.app.emulator and only started in emulation.
-    implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
+    // Emulator panel server (stage 2): static page + WebSocket on one port. Only the `emulator`
+    // flavor sees it; the plain builds do not contain NanoHTTPD at all.
+    "emulatorImplementation"("org.nanohttpd:nanohttpd-websocket:2.3.1")
 }
 
 // Coverage report only — no verification rule, nothing fails on a low number.

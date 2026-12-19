@@ -591,36 +591,18 @@ object AppModule {
         com.bydmate.app.data.autoservice.AdbOnDeviceClientImpl(context, keyStore)
 
     /**
-     * The shared state of the emulated car; the binder, the autoservice stand-in and the push
-     * pump all read and write the same instance. Provided here (not @Inject constructor) because
-     * the model carries an injectable clock, so JVM tests can build their own.
-     */
-    @Provides
-    @Singleton
-    fun provideEmulatorCarModel(
-        @ApplicationContext context: Context,
-    ): com.bydmate.app.emulator.EmulatorCarModel =
-        com.bydmate.app.emulator.EmulatorCarModel(
-            com.bydmate.app.emulator.EmulatorPrefs.loadModelState(context) ?: emptyMap(),
-        )
-
-    /**
-     * In emulation mode the ADB-backed autoservice client is replaced by the model-reading one:
-     * `service call autoservice` exists on no tablet (see EmulatorAutoservice). Evaluated once
+     * While emulation is engaged the ADB-backed autoservice client is replaced by the
+     * model-reading one: `service call autoservice` exists on no tablet. The emulator flavor
+     * decides (see CarEmulation); in the plain builds there is never a stand-in. Evaluated once
      * at graph build — the settings toggle applies after an app restart, which the row says.
      */
     @Provides
     @Singleton
     fun provideAutoserviceClient(
         adb: com.bydmate.app.data.autoservice.AdbOnDeviceClient,
-        @ApplicationContext context: Context,
-        model: com.bydmate.app.emulator.EmulatorCarModel,
+        carEmulation: com.bydmate.app.emulation.CarEmulation,
     ): com.bydmate.app.data.autoservice.AutoserviceClient =
-        if (com.bydmate.app.emulator.EmulatorPrefs.shouldEngage(context)) {
-            com.bydmate.app.emulator.EmulatorAutoservice(model)
-        } else {
-            com.bydmate.app.data.autoservice.AutoserviceClientImpl(adb)
-        }
+        carEmulation.autoserviceClient() ?: com.bydmate.app.data.autoservice.AutoserviceClientImpl(adb)
 
     @Provides
     @Singleton

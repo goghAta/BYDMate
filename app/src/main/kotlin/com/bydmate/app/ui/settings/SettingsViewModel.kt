@@ -2671,11 +2671,8 @@ class SettingsViewModel @Inject @Suppress("LongParameterList") constructor( // H
                 // Same candidate chain and same target folder as startLogRecording(): straight
                 // into the public Download, no subfolder — CSV export, config backup and the APK
                 // update all land there too.
-                val dir = listOfNotNull(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    File("/storage/emulated/0/Download"),
-                    appContext.getExternalFilesDir(null),
-                ).firstOrNull { (it.isDirectory || it.mkdirs()) && it.canWrite() }
+                val dir = LogRecorder.candidateDirs(appContext)
+                    .firstOrNull { (it.isDirectory || it.mkdirs()) && it.canWrite() }
                 if (dir == null) {
                     _uiState.update { it.copy(fidDumpStatus = lc.getString(R.string.settings_log_error_no_fs_access)) }
                     return@launch

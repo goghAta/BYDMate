@@ -3,6 +3,30 @@ package com.bydmate.app.emulator
 import com.bydmate.app.data.nativestack.Decoder
 import com.bydmate.app.data.nativestack.FidEntry
 import com.bydmate.app.data.nativestack.FidMap
+import com.bydmate.app.data.vehicle.DriveMode
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BATTERY_PREHEAT_CONFIG_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BODYWORK_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.DOORS_LOCK_ALT_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BATTERY_PREHEAT_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BATTERY_PREHEAT_PERMIT_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BATTERY_PREHEAT_SET_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.BATTERY_PREHEAT_STATUS_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.DRIVE_MODE_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.DRIVE_MODE_WRITE_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.HUD_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.HUD_SWITCH_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.SPOILER_AUTO_SET_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.SPOILER_CMD_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.SPOILER_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.STEERING_HEAT_CONFIG_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.STEERING_HEAT_GEAR_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.STEERING_HEAT_LEVEL_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.STEERING_HEAT_STATE_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.STEERING_HEAT_STATE_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.WIPER_DEV
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.WIPER_SERVICE_HAS_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.WIPER_SERVICE_SET_FID
+import com.bydmate.app.data.vehicle.WriteAllowlist.Companion.WIPER_SERVICE_STATE_FID
 import kotlin.math.roundToLong
 
 /**
@@ -278,6 +302,8 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             "acDefrostFront" to 0.0,
             "acWindMode" to 0.0,
             "acCtrlMode" to 1.0,
+            "acDualMode" to 0.0,
+            "acTempPassenger" to 22.0,
             "acVentilation" to 0.0,
             "seatHeatDriver" to 0.0,
             "seatVentDriver" to 0.0,
@@ -321,6 +347,7 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             "wiperServiceHas" to 2.0,
             // состояния, в которые пишет приложение (правила/«Тестовый запуск»):
             "sunshade" to 1.0,
+            "sunshadePosition" to 0.0,
             "rearDefrost" to 0.0,
             "seatHeatRL" to 0.0,
             "seatHeatRR" to 0.0,
@@ -381,7 +408,8 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
          *  anything else is refused in [applyWrite]. Gear codes: 1=P 2=R 3=N 4=D. */
         val WRITABLE_FIELDS: Set<String> = setOf(
             "gear",
-            "acStatus", "acTemp", "fanLevel", "acCirc", "acDefrostFront", "acWindMode", "acCtrlMode",
+            "acStatus", "acTemp", "acTempPassenger", "fanLevel", "acCirc", "acDefrostFront", "acWindMode",
+            "acCtrlMode", "acDualMode",
             "insideTemp", "exteriorTemp",
             "doorFL", "doorFR", "doorRL", "doorRR",
             "windowFL", "windowFR", "windowRL", "windowRR", "windowRRGen3", "sunroof",
@@ -389,7 +417,7 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             "lightLow", "lightSide", "lightHigh", "drl", "turnSignal",
             "wiperService", "interiorLight", "ambientLight",
             "seatHeatDriver", "seatVentDriver", "seatHeatPassenger", "seatVentPassenger",
-            "sunshade", "rearDefrost", "acVentilation", "seatHeatRL", "seatHeatRR",
+            "sunshade", "sunshadePosition", "rearDefrost", "acVentilation", "seatHeatRL", "seatHeatRR",
             "rearLogoLight", "hudOn", "spoiler", "batteryPreheat",
             "fridgeMode", "fridgeTemp", "steeringHeat", "steeringHeatLevel", "steeringHeatLevels",
             "driveMode", "driveModeTarget",
@@ -405,8 +433,8 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
          */
         private val WIPER_SERVICE_ENTRY = FidEntry(
             "wiperService",
-            1023,
-            1196425244,
+            WIPER_DEV,
+            WIPER_SERVICE_STATE_FID,
             5,
             Decoder.INT_ENUM,
             symbol = "SET_FRONT_WINDSCREEN_WIPER_OVERHAUL_STATE",
@@ -414,28 +442,29 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
 
         /** Write addresses that resolve to their read-back twin's field (wiper service SET). */
         private val WRITE_ALIASES: Map<Pair<Int, Int>, FidEntry> = mapOf(
-            (1023 to 1330642972) to WIPER_SERVICE_ENTRY,
+            (WIPER_DEV to WIPER_SERVICE_SET_FID) to WIPER_SERVICE_ENTRY,
         )
 
+        /** Support flags the drive-mode channel reads before a write: one per [DriveMode] of the
+         *  app, on the app's own dev — a mode added there is emulated (as supported) at once. */
+        private val DRIVE_MODE_SUPPORT_ENTRIES: List<FidEntry> = DriveMode.entries.map { mode ->
+            FidEntry("driveModeSupport${mode.name.lowercase().replaceFirstChar(Char::titlecase)}",
+                DRIVE_MODE_DEV, mode.supportFid, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_${mode.name}")
+        }
+
         /**
-         * Emulator-only state entries for fields the app writes by command addresses that are
-         * NOT read addresses in FidMap (rule actions, «Тестовый запуск»): rear-window/mirror
-         * defrost, climate auto, rear seat heat, rear logo light, HUD, spoiler, battery preheat,
-         * fridge, steering wheel heat (+level), sunshade. INT_RAW: semantic = raw word, exactly
+         * Emulator-only READ entries for fields the app writes by command addresses that are
+         * NOT read addresses in FidMap (rule actions, «Тестовый запуск»). Where the app keeps
+         * the address in a constant or an enum (WriteAllowlist, [DriveMode]) it is referenced,
+         * never retyped: the number lives in one place. INT_RAW: semantic = raw word, exactly
          * what the WriteAllowlist entry sends. Kept out of FidMap on purpose.
          */
-        /**
-         * Emulator-only fields: cabin lights of the same dev=1023 carve-out family
-         * (WriteAllowlist, live-validated on leopard3 2026-05-29; CommandTranslator
-         * interior_light_on/off and ambient_light_on/off). The плафон writes raw 1=off 2=on;
-         * the ambient lamp is the brightness word with the app's +1 shift: raw 1 = off
-         * (level 0), 2..5 = levels 1..4. Both entries sit on the SET addresses themselves —
-         * FidMap has no STATE read-back for them, so write and pseudo-read share the address.
-         */
-        private val EXTRA_ENTRIES = listOf(
+        private val EXTRA_ENTRIES: List<FidEntry> = listOf(
             WIPER_SERVICE_ENTRY, // нужен как val: на него ссылается WRITE_ALIASES
-            FidEntry("wiperServiceHas", 1023, -951058404, 5, Decoder.INT_RAW,
+            FidEntry("wiperServiceHas", WIPER_DEV, WIPER_SERVICE_HAS_FID, 5, Decoder.INT_RAW,
                 symbol = "SET_HAS_FRONT_WINDSCREEN_WIPER_OVERHAUL"),
+            // плафон writes raw 1=off 2=on; the ambient lamp is the brightness word with the
+            // app's +1 shift: raw 1 = off (level 0), 2..5 = levels 1..4
             FidEntry("interiorLight", 1023, 1330643002, 5, Decoder.INT_ENUM,
                 symbol = "SET_INSIDE_LIGHT_STATE_SET"),
             FidEntry("ambientLight", 1023, 1069547536, 5, Decoder.INT_RAW,
@@ -446,30 +475,28 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             FidEntry("seatHeatRL", 1001, 1125122091, 5, Decoder.INT_RAW, symbol = "Setting.SET_REAR_LEFT_SEAT_HEAT"),
             FidEntry("seatHeatRR", 1001, 1125122099, 5, Decoder.INT_RAW, symbol = "Setting.SET_REAR_RIGHT_SEAT_HEAT"),
             FidEntry("rearLogoLight", 1004, 1324621876, 5, Decoder.INT_RAW, symbol = "Light.LIGHT_REAR_GLOW_LOGO_STATE_SET"),
-            FidEntry("hudOn", 1023, 1276174371, 5, Decoder.INT_RAW, symbol = "Setting.SET_HUD"),
-            FidEntry("spoiler", 1023, 1276182582, 5, Decoder.INT_RAW, symbol = "Bodywork.SET_SPOILER"),
-            FidEntry("batteryPreheat", 1009, 1324617774, 5, Decoder.INT_RAW, symbol = "Battery.SET_BATTERY_PREHEAT"),
-            FidEntry("batteryPreheatConfig", 1009, 879755304, 5, Decoder.INT_RAW, symbol = "Battery.SET_BATTERY_PREHEAT_CONFIG"),
-            FidEntry("batteryPreheatStatus", 1009, 879755302, 5, Decoder.INT_RAW, symbol = "Battery.SET_BATTERY_PREHEAT_STATUS"),
-            FidEntry("batteryPreheatPermit", 1009, 1151336468, 5, Decoder.INT_RAW, symbol = "Battery.SET_BATTERY_PREHEAT_PERMIT"),
+            FidEntry("hudOn", HUD_DEV, HUD_SWITCH_FID, 5, Decoder.INT_RAW, symbol = "Setting.SET_HUD"),
+            FidEntry("spoiler", SPOILER_DEV, SPOILER_CMD_FID, 5, Decoder.INT_RAW, symbol = "Bodywork.SET_SPOILER"),
+            FidEntry("batteryPreheat", BATTERY_PREHEAT_DEV, BATTERY_PREHEAT_SET_FID, 5, Decoder.INT_RAW,
+                symbol = "Battery.SET_BATTERY_PREHEAT"),
+            FidEntry("batteryPreheatConfig", BATTERY_PREHEAT_DEV, BATTERY_PREHEAT_CONFIG_FID, 5, Decoder.INT_RAW,
+                symbol = "Battery.SET_BATTERY_PREHEAT_CONFIG"),
+            FidEntry("batteryPreheatStatus", BATTERY_PREHEAT_DEV, BATTERY_PREHEAT_STATUS_FID, 5, Decoder.INT_RAW,
+                symbol = "Battery.SET_BATTERY_PREHEAT_STATUS"),
+            FidEntry("batteryPreheatPermit", BATTERY_PREHEAT_DEV, BATTERY_PREHEAT_PERMIT_FID, 5, Decoder.INT_RAW,
+                symbol = "Battery.SET_BATTERY_PREHEAT_PERMIT"),
             FidEntry("fridgeMode", 1023, 850427920, 5, Decoder.INT_RAW, symbol = "Setting.SET_FRIDGE_MODE"),
             FidEntry("fridgeTemp", 1023, 850427928, 5, Decoder.INT_RAW, symbol = "Setting.SET_FRIDGE_TEMP"),
-            FidEntry("steeringHeat", 1023, 1116733454, 5, Decoder.INT_RAW, symbol = "Setting.SET_STEERING_WHEEL_HEAT_STATE"),
-            FidEntry("steeringHeatLevels", 1023, 1116733496, 5, Decoder.INT_RAW, symbol = "Setting.SET_STEERING_WHEEL_HEAT_LEVEL_COUNT"),
-            FidEntry("steeringHeatLevel", 1023, 1276256274, 5, Decoder.INT_RAW, symbol = "Setting.SET_STEERING_WHEEL_HEAT_LEVEL"),
+            FidEntry("steeringHeat", STEERING_HEAT_STATE_DEV, STEERING_HEAT_STATE_FID, 5, Decoder.INT_RAW,
+                symbol = "Setting.SET_STEERING_WHEEL_HEAT_STATE"),
+            FidEntry("steeringHeatLevels", STEERING_HEAT_STATE_DEV, STEERING_HEAT_CONFIG_FID, 5, Decoder.INT_RAW,
+                symbol = "Setting.SET_STEERING_WHEEL_HEAT_LEVEL_COUNT"),
+            FidEntry("steeringHeatLevel", STEERING_HEAT_STATE_DEV, STEERING_HEAT_LEVEL_FID, 5, Decoder.INT_RAW,
+                symbol = "Setting.SET_STEERING_WHEEL_HEAT_LEVEL"),
             // readback текущего уровня: канал уровня подтверждает запись чтением этого фида
-            FidEntry("steeringHeatGear", 1023, 1116733465, 5, Decoder.INT_RAW, symbol = "Setting.SET_AUTO_STEER_WHEEL_HEATING_GEAR"),
-            // support-флаги режимов движения (DriveModeChannel читает перед записью) и флотация (target=10)
-            FidEntry("driveModeSupportNormal", 1023, 1219518497, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_NORMAL"),
-            FidEntry("driveModeSupportEco", 1023, 1219518496, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_ECO"),
-            FidEntry("driveModeSupportSport", 1023, 1219518498, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_SPORT"),
-            FidEntry("driveModeSupportSnow", 1023, 1219518499, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_SNOW"),
-            FidEntry("driveModeSupportSand", 1023, 1219518501, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_SAND"),
-            FidEntry("driveModeSupportMud", 1023, 1219518500, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_MUD"),
-            FidEntry("driveModeSupportMountain", 1023, 1219518502, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_MOUNTAIN"),
-            FidEntry("driveModeSupportRock", 1023, 1219518503, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_ROCK"),
-            FidEntry("driveModeSupportSmart", 1023, 1219518505, 5, Decoder.INT_RAW, symbol = "Setting.SET_SUPPORT_SMART"),
-        )
+            FidEntry("steeringHeatGear", STEERING_HEAT_STATE_DEV, STEERING_HEAT_GEAR_FID, 5, Decoder.INT_RAW,
+                symbol = "Setting.SET_AUTO_STEER_WHEEL_HEATING_GEAR"),
+        ) + DRIVE_MODE_SUPPORT_ENTRIES
 
         /** Одна командная запись: поле модели + пересчёт raw в semantic.
          *  null = NOOP (например, «стоп» — позиция не меняется), NaN = REFUSED. */
@@ -528,6 +555,8 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             (1001 to 1125122080) to CommandWrite("trunk") { raw -> when (raw) { 1 -> 1.0; 3 -> 2.0; else -> Double.NaN } },
             // замки: 1=открыть (lockFL=открыт), 2=закрыть
             (1001 to 1276141590) to CommandWrite("lockFL") { raw -> when (raw) { 1 -> 1.0; 2 -> 2.0; else -> Double.NaN } },
+            // замки: каталожный дубль (#531, Bodywork.BODYWORK_FOUR_DOOR_SET), та же семантика
+            (BODYWORK_DEV to DOORS_LOCK_ALT_FID) to CommandWrite("lockFL") { raw -> when (raw) { 1 -> 1.0; 2 -> 2.0; else -> Double.NaN } },
             // передний багажник: 1=открыть, 3=закрыть
             (1001 to 1276182560) to CommandWrite("frontTrunk") { raw -> when (raw) { 1 -> 1.0; 3 -> 2.0; else -> Double.NaN } },
             // аварийка: 1=вкл (turnSignal=6), 0=выкл (turnSignal=1)
@@ -535,9 +564,15 @@ class EmulatorCarModel(saved: Map<String, Double> = emptyMap()) {
             // ДХО: 1=вкл, 2=выкл (командный адрес 1125122118; read-back drl — на 1231040528)
             (1004 to 1125122118) to CommandWrite("drl") { raw -> when (raw) { 1 -> 1.0; 2 -> 2.0; else -> Double.NaN } },
             // спойлер: авто-режим -> состояние 3 (перед/зад/авто)
-            (1023 to 1276182596) to CommandWrite("spoiler") { raw -> if (raw == 1) 3.0 else Double.NaN },
+            (SPOILER_DEV to SPOILER_AUTO_SET_FID) to CommandWrite("spoiler") { raw -> if (raw == 1) 3.0 else Double.NaN },
             // режимы движения: 1=обычный 2=ECO 3=спорт 4=снег 5=песок 6=грязь 7=горы 8=скалы 21=умный
-            (1023 to 1276260400) to CommandWrite("driveMode", ::identity),
+            (DRIVE_MODE_DEV to DRIVE_MODE_WRITE_FID) to CommandWrite("driveMode", ::identity),
+            // раздельный климат (AC_TEMPCTRL_SEPARATE_STATE_SET): 1 = включён, 0 = выключен
+            (1000 to 501219346) to CommandWrite("acDualMode") { raw -> if (raw == 1) 1.0 else if (raw == 0) 0.0 else Double.NaN },
+            // температура пассажира: командный адрес отличается от водительского (501219368)
+            (1000 to 501219376) to CommandWrite("acTempPassenger") { raw -> if (raw in 0..100) raw.toDouble() else Double.NaN },
+            // позиция шторки в процентах (BODYWORK_SUNSHADE_PANEL_PERCENT_SET)
+            (1001 to 1330642984) to CommandWrite("sunshadePosition") { raw -> if (raw in 0..100) raw.toDouble() else Double.NaN },
         )
 
     }

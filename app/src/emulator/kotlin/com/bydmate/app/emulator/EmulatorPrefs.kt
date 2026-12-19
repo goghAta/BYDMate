@@ -15,9 +15,10 @@ import org.json.JSONObject
  * Engaging is doubly gated ([shouldEngage]):
  *  1. the user turned the toggle on, and
  *  2. the device has no BYD vendor framework.
- * The second check is what makes the emulator safe to ship inside the regular APK: on a DiLink
- * head unit `android.hardware.bydauto.BYDAutoManager` exists, so even a toggle left on from a
- * tablet install can never hijack the real daemon/car path.
+ * The second check keeps the emulator off a DiLink head unit, where the BYD vendor framework is
+ * present: even a toggle left on from a tablet install must not take over the real daemon/car
+ * path. The class name comes from the upstream author (BYD firmware ships the manager as
+ * `android.hardware.BYDAutoManager`); it has not been exercised on a head unit from here yet.
  */
 object EmulatorPrefs {
 
@@ -25,7 +26,7 @@ object EmulatorPrefs {
     const val KEY_ENABLED = "enabled"
 
     private const val TAG = "Emulator"
-    private const val VENDOR_FRAMEWORK_CLASS = "android.hardware.bydauto.BYDAutoManager"
+    private const val VENDOR_FRAMEWORK_CLASS = "android.hardware.BYDAutoManager"
 
     fun enabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

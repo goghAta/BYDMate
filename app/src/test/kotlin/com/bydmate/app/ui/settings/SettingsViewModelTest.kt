@@ -1803,22 +1803,19 @@ class SettingsViewModelTest {
         // regular file does not work: the Robolectric shadow re-creates the public dir on every
         // getExternalStoragePublicDirectory() call.)
         val publicDir = publicDumpDir().apply { mkdirs(); setWritable(false) }
-        assertFalse(
-            "precondition: Download must be non-writable for this test (are you running as root?)",
-            publicDir.canWrite(),
-        )
-        // The chain's second candidate is the hardcoded /storage/emulated/0/Download. On a dev
-        // host that path does not exist, and this candidate's mkdirs() would happily create the
-        // whole tree, win over the fallback, and the dump would land where the FileProvider has
-        // no configured root ("Failed to find configured root containing ..."). Turn
-        // /storage/emulated into a plain file so the hardcoded candidate cannot be created.
-        val hostStorage = File("/storage/emulated")
-        val hostStorageWasDir = hostStorage.isDirectory
-        if (hostStorageWasDir) hostStorage.deleteRecursively()
-        hostStorage.parentFile?.mkdirs()
-        hostStorage.writeText("")
-        clearDumpsIn(fallbackDumpDir())
+        // The production chain also holds the hardcoded /storage/emulated/0/Download. On a host
+        // with a writable root that candidate would be created and win over the fallback. Name
+        // the candidates explicitly instead: the test must not touch the host filesystem
+        // outside Robolectric's own temp dirs.
+        io.mockk.mockkObject(com.bydmate.app.diagnostics.LogRecorder.Companion)
+        every { com.bydmate.app.diagnostics.LogRecorder.candidateDirs(any()) } returns
+            listOf(publicDir, fallbackDumpDir())
         try {
+            assertFalse(
+                "precondition: Download must be non-writable for this test (are you running as root?)",
+                publicDir.canWrite(),
+            )
+            clearDumpsIn(fallbackDumpDir())
             coEvery { helperClient.dumpFids() } returns DumpFidsResult.Success("FID_A=1\n")
             val vm = buildViewModel()
 
@@ -1834,8 +1831,7 @@ class SettingsViewModelTest {
             assertTrue("status must name the saved file, was: $status", status.contains(files.single().name))
         } finally {
             publicDir.setWritable(true)
-            hostStorage.delete()
-            if (hostStorageWasDir) hostStorage.mkdirs()
+            io.mockk.unmockkObject(com.bydmate.app.diagnostics.LogRecorder.Companion)
         }
     }
 

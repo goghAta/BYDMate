@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_emulator_title">Эмулятор машины (планшет)</string>
+    <string name="settings_emulator_desc">Виртуальная машина вместо настоящей: живые данные генерирует само приложение, машина стоит на стоянке. Для обычного Android-планшета; управлять ею будет внешнее приложение. Вступает в силу после перезапуска</string>
+    <string name="settings_emulator_restart_title">Перезапустить приложение?</string>
+    <string name="settings_emulator_restart_text">Эмулятор машин заработает после полного перезапуска BYDMate. Перезапустить сейчас?</string>
+    <string name="settings_emulator_restart_now">Перезапустить</string>
+    <string name="settings_emulator_restart_later">Позже</string>
+    <string name="settings_emulator_panel_title">Панель эмулятора</string>
+    <string name="settings_emulator_panel_desc">Пульт машины в браузере: открой этот адрес на любом устройстве в той же Wi-Fi-сети</string>
+    <string name="settings_emulator_panel_button">Показать адрес</string>
+    <string name="settings_emulator_panel_no_wifi">Устройство не подключено к Wi-Fi — адрес панели недоступен</string>
+    <string name="settings_emulator_section">Эмулятор</string>
+</resources>

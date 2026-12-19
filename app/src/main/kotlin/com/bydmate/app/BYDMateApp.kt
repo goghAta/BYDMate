@@ -62,7 +62,7 @@ class BYDMateApp : Application(), Configuration.Provider {
     @Inject lateinit var powerStateRuleMigration: PowerStateRuleMigration
     @Inject lateinit var llmConnectionMigration: LlmConnectionMigration
     @Inject lateinit var traceJournal: TraceJournal
-    @Inject lateinit var emulatorInstaller: com.bydmate.app.emulator.EmulatorInstaller
+    @Inject lateinit var carEmulation: com.bydmate.app.emulation.CarEmulation
     @Inject lateinit var themeModeController: ThemeModeController
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -78,8 +78,9 @@ class BYDMateApp : Application(), Configuration.Provider {
         Trace.event(TraceArea.APP, "start", "version" to BuildConfig.VERSION_CODE, "name" to BuildConfig.VERSION_NAME)
         // Before anything resolves the helper: the poll, the bootstrap and the watchdog all
         // resolve the binder at start, and the emulator (when engaged) must already be parked
-        // in the holder they fall back to.
-        emulatorInstaller.ensureInstalled()
+        // in the holder they fall back to. The settings UI reaches it through the same host.
+        com.bydmate.app.emulation.CarEmulationHost.attach(carEmulation)
+        carEmulation.install()
         // Rarely runs on Android (a killed process gets no hooks), but costs nothing when it does.
         Runtime.getRuntime().addShutdownHook(Thread { traceJournal.flushBlocking(TRACE_FLUSH_MS) })
         // Allow in-process ServiceManager.getService() on Android 9+ to reach the helper
