@@ -152,13 +152,13 @@ class EmulatorBridge(
     private inner class PanelServer(port: Int) : NanoWSD(port) {
 
         override fun serveHttp(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response {
-            val uri = session.uri
+            val uri = EmulatorToken.requestUri(session.uri, session.queryParameterString)
             if (!EmulatorToken.isAuthorized(uri, token)) {
                 Log.w(TAG, "page refused: no valid token")
                 return NanoHTTPD.newFixedLengthResponse(
                     NanoHTTPD.Response.Status.FORBIDDEN,
                     "text/plain; charset=utf-8",
-                    "нет доступа: открой панель по QR-коду из настроек BYDMate",
+                    "Access denied: open the panel via the QR code from BYDMate's settings",
                 )
             }
             return when (EmulatorToken.path(uri)) {
@@ -182,7 +182,10 @@ class EmulatorBridge(
      */
     private inner class PanelSocket(handshake: NanoHTTPD.IHTTPSession) : WebSocket(handshake) {
 
-        private val authorized = EmulatorToken.isAuthorized(handshake.uri, token)
+        private val authorized = EmulatorToken.isAuthorized(
+            EmulatorToken.requestUri(handshake.uri, handshake.queryParameterString),
+            token,
+        )
 
         override fun onOpen() {
             if (!authorized) {

@@ -24,6 +24,14 @@ internal object EmulatorToken {
     fun path(uri: String): String = uri.substringBefore('?').substringBefore('#')
 
     /**
+     * The request URI as seen by the token check: NanoHTTPD strips the query into its own
+     * field (`session.uri` is the bare path), so the `?k=…` must be glued back before the
+     * check — otherwise the token never reaches it and every request is refused.
+     */
+    fun requestUri(uri: String, queryString: String?): String =
+        if (queryString.isNullOrEmpty()) uri else "$uri?$queryString"
+
+    /**
      * True when [uri] carries exactly [token] in its `k` parameter. Compared in constant time:
      * a wrong token must not be distinguishable from an almost-right one by response speed.
      */

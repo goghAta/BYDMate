@@ -53,6 +53,14 @@ class EmulatorTokenTest {
     }
 
     @Test
+    fun `requestUri glues the stripped query back onto the bare path`() {
+        assertEquals("/?k=$token", EmulatorToken.requestUri("/", "k=$token"))
+        assertEquals("/ws", EmulatorToken.requestUri("/ws", null))
+        assertEquals("/ws", EmulatorToken.requestUri("/ws", ""))
+        assertEquals("/index.html?k=$token&x=1", EmulatorToken.requestUri("/index.html", "k=$token&x=1"))
+    }
+
+    @Test
     fun `path is the uri without query and fragment`() {
         assertEquals("/", EmulatorToken.path("/?k=$token"))
         assertEquals("/index.html", EmulatorToken.path("/index.html?k=$token#top"))
